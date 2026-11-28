@@ -95,4 +95,12 @@ class SyncMergeTest {
         val back = Sync.parse(Sync.serialize(listOf(e("a", "A", 7).copy(deleted = true))))
         assertTrue(back.single().deleted)
     }
+
+    @Test
+    fun unrated_survives_a_sync_round_trip() {
+        val unrated = e("u", "Rate Later", 1).copy(rating = null)
+        val back = Sync.parse(Sync.serialize(listOf(unrated, e("r", "Rated", 1))))
+        assertEquals(null, back[0].rating)
+        assertEquals(8.0, back[1].rating!!, 0.0)
+    }
 }

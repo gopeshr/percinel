@@ -18,7 +18,7 @@ object Recommender {
             .filter { it != 0L }
             .toSet()
 
-        val seeds = watched.filter { it.tmdbId != 0L }
+        val seeds = watched.filter { it.tmdbId != 0L && it.rating != null }
             .sortedByDescending { it.rating }
             .take(6)
         if (seeds.isEmpty()) return@withContext emptyList()

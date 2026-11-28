@@ -101,10 +101,9 @@ fun EditScreen(repo: Repo, id: Long, onDone: () -> Unit) {
                     onChange = null,
                     saveLabel = "Save changes",
                     onSave = {
-                        val r = rating ?: return@EntryForm
                         scope.launch {
                             withContext(Dispatchers.IO) {
-                                repo.update(e.copy(rating = r, watchedAt = watchedAt, notes = notes.trim().ifBlank { null }))
+                                repo.update(e.copy(rating = rating, watchedAt = watchedAt, notes = notes.trim().ifBlank { null }))
                             }
                             onDone()
                         }

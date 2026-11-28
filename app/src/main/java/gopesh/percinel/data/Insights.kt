@@ -85,11 +85,12 @@ object Insights {
             .entries.sortedByDescending { it.key }
             .map { it.key to it.value }
 
-    /** Counts in rating buckets 1..10, where a bucket holds ratings [n, n+1) and 10 holds exactly 10. */
+    /** Counts in rating buckets 1..10, where a bucket holds ratings [n, n+1) and 10 holds exactly 10.
+     *  Unrated films are left out. */
     fun ratingHistogram(films: List<Entry>): List<Pair<Int, Int>> {
         val counts = IntArray(11)
         for (f in films) {
-            val b = f.rating.toInt().coerceIn(1, 10)
+            val b = (f.rating ?: continue).toInt().coerceIn(1, 10)
             counts[b]++
         }
         return (1..10).map { it to counts[it] }
@@ -139,6 +140,14 @@ object Insights {
         val busiestMonth: Pair<Int, Int>?,
         val longestStreak: Int,
         val rewatches: Int,
+        /** Viewings per month, January first — always 12 long. */
+        val monthly: List<Int> = List(12) { 0 },
+        /** The year's first watch. */
+        val first: Entry? = null,
+        /** The title watched most often this year, and how many times — only when it's 2+. */
+        val mostRewatched: Pair<Entry, Int>? = null,
+        /** Films whose latest watch this year has no rating yet. */
+        val unrated: Int = 0,
     ) {
         val hours: Int get() = minutes / 60
         val isEmpty: Boolean get() = viewings == 0
@@ -161,15 +170,22 @@ object Insights {
             movies = films.count { it.mediaType == "movie" },
             series = films.count { it.mediaType == "tv" },
             minutes = totalMinutes(viewings, meta),
-            avgRating = films.map { it.rating }.takeIf { it.isNotEmpty() }?.average(),
-            best = films.maxByOrNull { it.rating },
-            worst = films.minByOrNull { it.rating },
+            avgRating = films.mapNotNull { it.rating }.takeIf { it.isNotEmpty() }?.average(),
+            best = films.filter { it.rating != null }.maxByOrNull { it.rating!! },
+            worst = films.filter { it.rating != null }.minByOrNull { it.rating!! },
             topGenres = topGenres(films, meta, 5),
             topDirectors = topDirectors(films, meta, 3),
             topActors = topActors(films, meta, 3),
             busiestMonth = busiest,
             longestStreak = longestStreak(viewings),
             rewatches = viewings.size - films.size,
+            monthly = (1..12).map { m -> viewings.count { dayOf(it.watchedAt).monthValue == m } },
+            first = viewings.minByOrNull { it.watchedAt },
+            mostRewatched = viewings.groupBy { filmKey(it) }
+                .map { (_, v) -> v.maxBy { it.watchedAt } to v.size }
+                .filter { it.second > 1 }
+                .maxWithOrNull(compareBy<Pair<Entry, Int>> { it.second }.thenBy { it.first.watchedAt }),
+            unrated = films.count { it.rating == null },
         )
     }
 
@@ -201,8 +217,10 @@ object Insights {
             val counts = HashMap<String, Int>()
             for (f in perFilm(watched)) {
                 val m = metaFor(f, meta) ?: continue
+                // An unrated film says nothing about taste either way.
+                val w = weight(f.rating ?: continue)
                 for (name in pick(m).map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
-                    sums[name] = (sums[name] ?: 0.0) + weight(f.rating)
+                    sums[name] = (sums[name] ?: 0.0) + w
                     counts[name] = (counts[name] ?: 0) + 1
                 }
             }

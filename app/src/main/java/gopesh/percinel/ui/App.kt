@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -195,6 +196,18 @@ fun App(sharedQuery: String? = null) {
         }
     }
 
+    // Year in review season: all of December for the year ending, and January for the one just
+    // gone. Offered once per year on the Watches list, and only if that year has watches.
+    var openRecapYear by remember { mutableStateOf<Int?>(null) }
+    val recapYear = remember(entries) {
+        val today = java.time.LocalDate.now()
+        val y = when (today.monthValue) { 12 -> today.year; 1 -> today.year - 1; else -> null }
+        y?.takeIf { yr ->
+            prefs.getInt("recap_seen", 0) != yr && entries.any { Insights.yearOf(it.watchedAt) == yr }
+        }
+    }
+    var recapDismissed by remember { mutableStateOf(false) }
+
     // Check GitHub for a newer release once per launch; a dismissible banner shows on the home list.
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     LaunchedEffect(Unit) {
@@ -245,7 +258,13 @@ fun App(sharedQuery: String? = null) {
         FadeThrough(section, label = "section") { sec ->
             when (sec) {
             Section.FORYOU -> ForYouScreen(repo = repo, onMenu = { openDrawer() })
-            Section.STATS -> StatsFlow(repo = repo, scope = scope, onMenu = { openDrawer() })
+            Section.STATS -> StatsFlow(
+                repo = repo,
+                scope = scope,
+                onMenu = { openDrawer() },
+                openYear = openRecapYear,
+                onOpened = { openRecapYear = null },
+            )
             Section.PROFILE -> ProfileScreen(repo = repo, onMenu = { openDrawer() })
             Section.SETTINGS -> SettingsScreen(repo = repo, onMenu = { openDrawer() })
             Section.WATCHLIST -> WatchlistFlow(repo = repo, scope = scope, onMenu = { openDrawer() })
@@ -267,6 +286,17 @@ fun App(sharedQuery: String? = null) {
                 onDismissUpdate = {
                     prefs.edit().putString("update_dismissed", update?.version).apply()
                     update = null
+                },
+                recapYear = recapYear.takeIf { !recapDismissed },
+                onRecap = { open ->
+                    recapYear?.let { y ->
+                        prefs.edit().putInt("recap_seen", y).apply()
+                        recapDismissed = true
+                        if (open) {
+                            openRecapYear = y
+                            section = Section.STATS
+                        }
+                    }
                 },
             )
             }
@@ -353,6 +383,8 @@ private fun WatchesFlow(
     onMenu: () -> Unit,
     update: UpdateInfo? = null,
     onDismissUpdate: () -> Unit = {},
+    recapYear: Int? = null,
+    onRecap: (open: Boolean) -> Unit = {},
 ) {
     FadeThrough(screen, label = "watches") { scr ->
     when (val s = scr) {
@@ -367,6 +399,8 @@ private fun WatchesFlow(
             onMenu = onMenu,
             update = update,
             onDismissUpdate = onDismissUpdate,
+            recapYear = recapYear,
+            onRecap = onRecap,
             onAdd = { onScreen(Screen.Add()) },
             onOpen = { onScreen(Screen.Entry(it)) },
             onDelete = { list ->
@@ -502,9 +536,14 @@ private fun StatsFlow(
     repo: Repo,
     scope: kotlinx.coroutines.CoroutineScope,
     onMenu: () -> Unit,
+    /** Open straight onto this year's review (from the Watches banner). */
+    openYear: Int? = null,
+    onOpened: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    var st by remember { mutableStateOf<StScreen>(StScreen.Home) }
+    var st by remember { mutableStateOf<StScreen>(if (openYear != null) StScreen.FilmYear else StScreen.Home) }
+    val recapYear = remember { openYear }
+    LaunchedEffect(Unit) { if (openYear != null) onOpened() }
     var all by remember { mutableStateOf<List<Entry>?>(null) }
     var meta by remember { mutableStateOf<Map<String, gopesh.percinel.data.Meta>>(emptyMap()) }
     var pendingEnrich by remember { mutableStateOf(0) }
@@ -514,8 +553,9 @@ private fun StatsFlow(
 
     LaunchedEffect(st) {
         if (st is StScreen.Home || st is StScreen.Listing || st is StScreen.FilmYear || st is StScreen.PosterWall) {
-            all = withContext(Dispatchers.IO) { repo.list() }
+            // Metadata first: screens that wait for the diary then have everything at once.
             meta = withContext(Dispatchers.IO) { repo.allMeta() }
+            all = withContext(Dispatchers.IO) { repo.list() }
             pendingEnrich = withContext(Dispatchers.IO) { Enrich.pending(repo) }
         }
     }
@@ -561,12 +601,15 @@ private fun StatsFlow(
             onPosterWall = { st = StScreen.PosterWall },
         )
         StScreen.FilmYear -> {
-            val viewings = all ?: emptyList()
+            // The year, and every card in it, is worked out once on open — so wait for the
+            // diary to load rather than build the story from nothing.
+            val viewings = all ?: return@FadeThrough
             val years = Insights.yearsWithWatches(viewings)
                 .ifEmpty { listOf(Insights.yearOf(System.currentTimeMillis())) }
             FilmYearScreen(
                 years = years,
-                yearOf = { y -> Insights.filmYear(y, viewings, meta) },
+                // A new lambda whenever the data changes, so the story rebuilds after analysing.
+                yearOf = remember(viewings, meta) { { y: Int -> Insights.filmYear(y, viewings, meta) } },
                 name = remember {
                     context.getSharedPreferences("percinel", android.content.Context.MODE_PRIVATE)
                         .getString("name", "") ?: ""
@@ -574,6 +617,7 @@ private fun StatsFlow(
                 needsEnrich = pendingEnrich > 0,
                 onEnrich = { runEnrich() },
                 onBack = { st = StScreen.Home },
+                initialYear = recapYear,
             )
         }
         StScreen.PosterWall -> PosterWallScreen(
@@ -632,6 +676,8 @@ private fun HomeScreen(
     onUndo: (List<Entry>) -> Unit,
     update: UpdateInfo? = null,
     onDismissUpdate: () -> Unit = {},
+    recapYear: Int? = null,
+    onRecap: (open: Boolean) -> Unit = {},
 ) {
     var showFilters by remember { mutableStateOf(false) }
     val snackbarState = remember { SnackbarHostState() }
@@ -667,6 +713,7 @@ private fun HomeScreen(
     val decadeOptions = remember(entries) { Insights.byDecade(Insights.perFilm(entries)) }
     val genreOptions = remember(entries, meta) { Insights.topGenres(Insights.perFilm(entries), meta, Int.MAX_VALUE) }
     val unanalysed = remember(entries, meta) { Insights.perFilm(entries).count { Insights.metaFor(it, meta) == null } }
+    val unrated = remember(entries) { Insights.perFilm(entries).count { it.rating == null } }
 
     // One card per film: group viewings by TMDb id (manual entries stay standalone). Grouping
     // happens before filtering so a film is judged on the card shown, with its full rewatch count.
@@ -685,7 +732,9 @@ private fun HomeScreen(
             SortMode.RATING -> films.sortedBy { it.latest.rating }
             SortMode.TITLE -> films.sortedBy { it.latest.title.lowercase() }
         }
-        if (descending) ascending.reversed() else ascending
+        val ordered = if (descending) ascending.reversed() else ascending
+        // Unrated films have nothing to rank by, so they sit after the rated ones either way.
+        if (sortMode == SortMode.RATING) ordered.sortedBy { it.latest.rating == null } else ordered
     }
 
     if (showFilters) {
@@ -695,6 +744,7 @@ private fun HomeScreen(
             decades = decadeOptions,
             genres = genreOptions,
             unanalysed = unanalysed,
+            unrated = unrated,
             resultCount = displayed.size,
             onDismiss = { showFilters = false },
         )
@@ -777,6 +827,9 @@ private fun HomeScreen(
         Column(Modifier.padding(padding).fillMaxSize()) {
             if (update != null) {
                 UpdateBanner(update = update, onDismiss = onDismissUpdate)
+            }
+            if (recapYear != null) {
+                RecapBanner(year = recapYear, onOpen = { onRecap(true) }, onDismiss = { onRecap(false) })
             }
             OutlinedTextField(
                 value = filter.query,
@@ -885,7 +938,18 @@ private fun HomeScreen(
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize().then(rememberBouncy()), contentPadding = PaddingValues(vertical = 8.dp)) {
+                // A keyed list holds on to the item that was at the top, so a watch just added
+                // above it would land out of sight. If we were at the top, stay at the top.
+                val listState = rememberLazyListState()
+                val topKey = displayed.firstOrNull()?.key
+                LaunchedEffect(topKey) {
+                    if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+                }
+                LazyColumn(
+                    Modifier.fillMaxSize().then(rememberBouncy()),
+                    state = listState,
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                ) {
                     items(displayed, key = { it.key }) { film ->
                         Box(Modifier.animateItem()) {
                         val isSelected = film.key in selected
@@ -906,6 +970,48 @@ private fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The once-a-year nudge towards the year in review. */
+@Composable
+private fun RecapBanner(year: Int, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    Surface(
+        onClick = onOpen,
+        color = MaterialTheme.colorScheme.primary,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(
+                    "Your $year in film is ready",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                )
+                Text(
+                    "A look back, card by card — tap to see it",
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Dismiss",
+                    tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f),
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

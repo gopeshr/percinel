@@ -91,11 +91,10 @@ fun MarkWatchedScreen(repo: Repo, id: Long, onDone: () -> Unit) {
                 season = season,
                 onSeason = { season = it },
                 onSave = {
-                    val r = rating ?: return@EntryForm
                     scope.launch {
                         withContext(Dispatchers.IO) {
                             repo.markWatched(
-                                e.id, r, watchedAt, notes.trim().ifBlank { null },
+                                e.id, rating, watchedAt, notes.trim().ifBlank { null },
                                 season = if (e.mediaType == "tv") season else null,
                             )
                         }

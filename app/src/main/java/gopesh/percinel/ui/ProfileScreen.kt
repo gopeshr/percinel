@@ -122,11 +122,11 @@ fun ProfileScreen(repo: Repo, onMenu: () -> Unit) {
             }
 
             if (list != null && list.isNotEmpty()) {
-                val avg = list.map { it.rating }.average()
+                val avg = list.mapNotNull { it.rating }.takeIf { it.isNotEmpty() }?.average()
                 val since = list.minByOrNull { it.watchedAt }?.watchedAt
                 Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Stat("Watches", list.size.toString(), Modifier.weight(1f))
-                    Stat("Avg rating", String.format(Locale.US, "%.2f", avg), Modifier.weight(1f))
+                    Stat("Avg rating", avg?.let { String.format(Locale.US, "%.2f", it) } ?: "—", Modifier.weight(1f))
                 }
                 if (since != null) {
                     val fmt = DateTimeFormatter.ofPattern("MMM yyyy", Locale.getDefault())
@@ -138,7 +138,7 @@ fun ProfileScreen(repo: Repo, onMenu: () -> Unit) {
                     )
                 }
 
-                list.maxByOrNull { it.rating }?.let { fav ->
+                list.filter { it.rating != null }.maxByOrNull { it.rating!! }?.let { fav ->
                     Text(
                         "YOUR FAVOURITE",
                         fontSize = 12.sp,

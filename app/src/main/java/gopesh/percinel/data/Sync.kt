@@ -22,7 +22,8 @@ object Sync {
                     put("title", e.title)
                     put("posterPath", e.posterPath ?: JSONObject.NULL)
                     put("year", e.year ?: JSONObject.NULL)
-                    put("rating", e.rating)
+                    // 0.0 = unrated, which older versions also read back safely.
+                    put("rating", e.rating ?: 0.0)
                     put("watchedAt", e.watchedAt)
                     put("notes", e.notes ?: JSONObject.NULL)
                     put("status", e.status)
@@ -54,7 +55,7 @@ object Sync {
                     title = o.optString("title", ""),
                     posterPath = if (o.isNull("posterPath")) null else o.optString("posterPath").ifBlank { null },
                     year = if (o.isNull("year")) null else o.optInt("year"),
-                    rating = o.optDouble("rating", 0.0),
+                    rating = o.optDouble("rating", 0.0).takeIf { it > 0.0 },
                     watchedAt = o.optLong("watchedAt", 0),
                     notes = if (o.isNull("notes")) null else o.optString("notes").ifBlank { null },
                     status = o.optString("status", STATUS_WATCHED),

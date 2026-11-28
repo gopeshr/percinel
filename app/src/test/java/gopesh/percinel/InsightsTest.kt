@@ -21,7 +21,7 @@ class InsightsTest {
     private var nextId = 1L
     private fun e(
         title: String,
-        rating: Double = 8.0,
+        rating: Double? = 8.0,
         watchedAt: Long = at(2026, 1, 1),
         type: String = "movie",
         tmdbId: Long = 0L,
@@ -162,6 +162,16 @@ class InsightsTest {
         assertEquals(2 to 2, fy.busiestMonth) // February had 2 viewings
         assertTrue(fy.topGenres.isNotEmpty())
         assertEquals("Michael Mann", fy.topDirectors.first().first)
+        assertEquals(listOf(1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), fy.monthly)
+        assertEquals("Heat", fy.first?.title)
+        assertEquals(2, fy.mostRewatched?.second)
+        assertEquals("Heat", fy.mostRewatched?.first?.title)
+    }
+
+    @Test
+    fun `no title watched twice means no most-rewatched`() {
+        val fy = Insights.filmYear(2026, listOf(e("A", tmdbId = 1), e("B", tmdbId = 2)), emptyMap())
+        assertNull(fy.mostRewatched)
     }
 
     @Test
@@ -243,5 +253,32 @@ class InsightsTest {
             meta(11, genres = listOf("Western")),
         )
         assertEquals("match", Insights.pickOne(wl, watched, m)?.entry?.title)
+    }
+
+    @Test
+    fun `unrated watches count as watched but stay out of rating maths`() {
+        val y = 2026
+        val all = listOf(
+            e("Rated high", rating = 9.0, watchedAt = at(y, 2, 1)),
+            e("Rated low", rating = 5.0, watchedAt = at(y, 3, 1)),
+            e("Not rated", rating = null, watchedAt = at(y, 4, 1)),
+        )
+        val fy = Insights.filmYear(y, all, emptyMap())
+        assertEquals(3, fy.films)
+        assertEquals(7.0, fy.avgRating!!, 0.001)
+        assertEquals("Rated high", fy.best!!.title)
+        assertEquals("Rated low", fy.worst!!.title)
+        assertEquals(2, Insights.ratingHistogram(all).sumOf { it.second })
+
+        val onlyUnrated = Insights.filmYear(y, listOf(e("Not rated", rating = null, watchedAt = at(y, 4, 1))), emptyMap())
+        assertNull(onlyUnrated.avgRating)
+        assertNull(onlyUnrated.best)
+    }
+
+    @Test
+    fun `an unrated film teaches nothing about taste`() {
+        val m = mapOf(metaKey("movie", 1) to meta(1, genres = listOf("Horror")))
+        val taste = Insights.taste(listOf(e("Scary", rating = null, tmdbId = 1)), m)
+        assertTrue(taste.isEmpty)
     }
 }

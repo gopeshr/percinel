@@ -140,7 +140,7 @@ fun SettingsScreen(repo: Repo, onMenu: () -> Unit) {
                 append(e.title)
                 if (e.year != null) append(" (${e.year})")
                 append(" — ${if (e.mediaType == "tv") "Series" else "Movie"}")
-                append(" — ${formatRating(e.rating)}/10")
+                append(" — ${e.rating?.let { "${formatRating(it)}/10" } ?: "not rated"}")
                 append(" — ${formatListDate(e.watchedAt)}")
                 appendLine()
                 if (!e.notes.isNullOrBlank()) appendLine("  “${e.notes}”")

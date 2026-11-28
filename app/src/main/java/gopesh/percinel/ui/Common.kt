@@ -2,6 +2,7 @@ package gopesh.percinel.ui
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -93,17 +95,20 @@ fun PosterImage(posterUrl: String?, mediaType: String, modifier: Modifier = Modi
 }
 
 @Composable
-fun RatingPill(rating: Double) {
+fun RatingPill(rating: Double?) {
+    // Unrated reads as an empty outline of the same pill, so lists stay aligned.
+    val rated = rating != null
     Surface(
-        color = MaterialTheme.colorScheme.primary,
+        color = if (rated) MaterialTheme.colorScheme.primary else Color.Transparent,
+        border = if (rated) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shape = RoundedCornerShape(999.dp),
         modifier = Modifier.clearAndSetSemantics {
-            contentDescription = "Rated ${formatRating(rating)} out of 10"
+            contentDescription = rating?.let { "Rated ${formatRating(it)} out of 10" } ?: "Not rated yet"
         },
     ) {
         Text(
-            formatRating(rating),
-            color = MaterialTheme.colorScheme.onPrimary,
+            rating?.let { formatRating(it) } ?: "  –  ",
+            color = if (rated) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -111,8 +116,12 @@ fun RatingPill(rating: Double) {
     }
 }
 
+/**
+ * Rating input. Blank is allowed and means "rate later"; [onChange] gets the rating (null when
+ * blank) and whether the text is acceptable, so forms can block saving only on bad input.
+ */
 @Composable
-fun RatingField(initial: Double?, onChange: (Double?) -> Unit) {
+fun RatingField(initial: Double?, onChange: (rating: Double?, valid: Boolean) -> Unit) {
     var text by remember { mutableStateOf(initial?.let { formatRating(it) } ?: "") }
     val parsed = text.toDoubleOrNull()
     val invalid = text.isNotBlank() && (parsed == null || parsed < 1.0 || parsed > 10.0)
@@ -125,7 +134,8 @@ fun RatingField(initial: Double?, onChange: (Double?) -> Unit) {
                     val cleaned = sanitizeRating(raw)
                     text = cleaned
                     val v = cleaned.toDoubleOrNull()
-                    onChange(if (v != null && v in 1.0..10.0) roundTo2(v) else null)
+                    val ok = v != null && v in 1.0..10.0
+                    onChange(if (ok) roundTo2(v!!) else null, ok || cleaned.isBlank())
                 },
                 isError = invalid,
                 singleLine = true,
@@ -145,6 +155,13 @@ fun RatingField(initial: Double?, onChange: (Double?) -> Unit) {
             Text(
                 "Must be between 1 and 10",
                 color = MaterialTheme.colorScheme.error,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        } else if (text.isBlank()) {
+            Text(
+                "Not sure yet? Leave it blank and rate it later.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 6.dp),
             )

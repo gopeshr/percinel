@@ -112,7 +112,7 @@ fun PosterWallScreen(entries: List<Entry>, onBack: () -> Unit, onOpen: (Long) ->
                         .clickable(onClickLabel = "Open") { onOpen(film.id) }
                         .semantics {
                             contentDescription =
-                                "${film.title}, rated ${formatRating(film.rating)} out of 10"
+                                "${film.title}, " + (film.rating?.let { "rated ${formatRating(it)} out of 10" } ?: "not rated yet")
                         },
                 ) {
                     PosterImage(

@@ -44,10 +44,11 @@ Grab the latest APK from the **[Releases page](https://github.com/gopeshr/percin
 
 ## Features
 
-- 🎬 **Log movies & series** with poster, year, and a rating from 1–10 (two decimals), plus the date & time you watched.
+- 🎬 **Log movies & series** with poster, year, and a rating from 1–10 (two decimals), plus the date & time you watched. Not sure yet? Leave the rating blank and rate it later.
 - ✍️ **Your take first** — open a title and you see *your* rating and notes, not a Wikipedia dump. Full details are one tap away.
 - 📋 **Watchlist** for things you plan to see; mark them watched later.
 - 📊 **Stats** — totals, average, this year, rated 9+, highest & lowest — and every card taps through to the exact list.
+- 🎞️ **Year in review** — your year as a run of story-sized cards (hours watched, busiest month, top genre, favourite, most rewatched), each one shareable to a status.
 - 🔎 **Fast search** via TMDB, with **manual entry** for anything not found.
 - 🎛️ **Search & filter your diary** — by title, director, cast or your notes, and narrow by your rating, release decade and genre.
 - 🌗 **Light & dark** — paper-and-ink or cinema-at-night; follows your phone or pick one in Settings.

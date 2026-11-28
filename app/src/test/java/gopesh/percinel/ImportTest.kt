@@ -40,13 +40,28 @@ class ImportTest {
         """.trimIndent()
         val p = Import.parse(csv.toByteArray())!!
         assertEquals("Letterboxd", p.source)
-        assertEquals(1, p.rows.size)
+        // A diary row is a watch even without a rating — it comes in unrated.
+        assertEquals(2, p.rows.size)
         assertEquals(1, p.unrated)
+        assertEquals(0, p.skipped)
         val r = p.rows[0]
         assertEquals("Past Lives", r.title)
         assertEquals(2023, r.year)
         assertEquals("movie", r.mediaType)
-        assertEquals(9.0, r.rating, 0.001)
+        assertEquals(9.0, r.rating!!, 0.001)
+        assertNull(p.rows[1].rating)
+    }
+
+    @Test
+    fun `letterboxd list without ratings or watch dates is not taken as watches`() {
+        // watchlist.csv / watched.csv share this shape; without a rating they prove nothing.
+        val csv = """
+            Date,Name,Year,Letterboxd URI
+            2024-05-10,Dune Part Three,2026,https://boxd.it/w
+        """.trimIndent()
+        val p = Import.parse(csv.toByteArray())!!
+        assertEquals(0, p.rows.size)
+        assertEquals(1, p.skipped)
     }
 
     @Test
@@ -57,7 +72,7 @@ class ImportTest {
         """.trimIndent()
         val p = Import.parse(csv.toByteArray())!!
         assertEquals(1, p.rows.size)
-        assertEquals(10.0, p.rows[0].rating, 0.001)
+        assertEquals(10.0, p.rows[0].rating!!, 0.001)
     }
 
     // ------------------------------------------------------------ IMDb
@@ -73,7 +88,7 @@ class ImportTest {
         assertEquals("IMDb", p.source)
         assertEquals(2, p.rows.size)
         assertEquals("tv", p.rows[0].mediaType)
-        assertEquals(10.0, p.rows[0].rating, 0.001)
+        assertEquals(10.0, p.rows[0].rating!!, 0.001)
         assertEquals("movie", p.rows[1].mediaType)
         assertEquals(2010, p.rows[1].year)
     }
@@ -85,6 +100,7 @@ class ImportTest {
         val entries = listOf(
             Entry(1, 100, "movie", "Oppenheimer", null, 2023, 9.25, 1720000000000, "Great & <loud>", uuid = "u1", updatedAt = 1),
             Entry(2, 200, "tv", "The Bear", null, 2022, 8.5, 1720100000000, null, uuid = "u2", updatedAt = 1, season = 2),
+            Entry(3, 300, "movie", "Rate Me Later", null, 2024, null, 1720200000000, null, uuid = "u3", updatedAt = 1),
         )
         val out = ByteArrayOutputStream()
         Export.writeXlsx(out, entries)
@@ -92,13 +108,14 @@ class ImportTest {
         val p = Import.parse(out.toByteArray())
         assertNotNull(p)
         assertEquals("a percinel export", p!!.source)
-        assertEquals(2, p.rows.size)
+        assertEquals(3, p.rows.size)
+        assertNull("unrated round-trips as unrated", p.rows[2].rating)
 
         val opp = p.rows[0]
         assertEquals("Oppenheimer", opp.title)
         assertEquals(2023, opp.year)
         assertEquals("movie", opp.mediaType)
-        assertEquals(9.25, opp.rating, 0.001)
+        assertEquals(9.25, opp.rating!!, 0.001)
         assertEquals("Great & <loud>", opp.notes)
         assertNull(opp.season)
         // Export prints minutes, so round-trip must agree to the minute.

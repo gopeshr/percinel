@@ -17,7 +17,9 @@ data class Entry(
     val title: String,
     val posterPath: String?,
     val year: Int?,
-    val rating: Double,
+    // 1–10, or null when watched but not rated yet (and for watchlist items). Stored as 0.0
+    // because the column is NOT NULL and older versions sync 0.0 the same way.
+    val rating: Double?,
     val watchedAt: Long,
     val notes: String?,
     val status: String = STATUS_WATCHED,
@@ -160,10 +162,10 @@ class Repo(ctx: Context) {
     }
 
     /** Move a watchlist item into watches, capturing rating/date/notes now. */
-    fun markWatched(id: Long, rating: Double, watchedAt: Long, notes: String?, season: Int? = null) {
+    fun markWatched(id: Long, rating: Double?, watchedAt: Long, notes: String?, season: Int? = null) {
         val v = ContentValues().apply {
             put("status", STATUS_WATCHED)
-            put("rating", rating)
+            put("rating", rating ?: 0.0)
             put("watched_at", watchedAt)
             put("notes", notes)
             put("season", season)
@@ -342,7 +344,7 @@ private fun Cursor.toEntry(): Entry {
         title = getString(idx("title")),
         posterPath = idx("poster_path").let { if (isNull(it)) null else getString(it) },
         year = idx("year").let { if (isNull(it)) null else getInt(it) },
-        rating = getDouble(idx("rating")),
+        rating = getDouble(idx("rating")).takeIf { it > 0.0 },
         watchedAt = getLong(idx("watched_at")),
         notes = idx("notes").let { if (isNull(it)) null else getString(it) },
         status = idx("status").let { if (isNull(it)) STATUS_WATCHED else getString(it) },
@@ -379,7 +381,7 @@ private fun Entry.toValues() = ContentValues().apply {
     put("title", title)
     put("poster_path", posterPath)
     put("year", year)
-    put("rating", rating)
+    put("rating", rating ?: 0.0)
     put("watched_at", watchedAt)
     put("notes", notes)
     put("status", status)

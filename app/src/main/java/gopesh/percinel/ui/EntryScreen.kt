@@ -105,7 +105,8 @@ fun EntryScreen(
                         ShareMenu(
                             layer = shareLayer,
                             fileName = "percinel-watch-${e.id}",
-                            caption = "${e.title} — ${formatRating(e.rating)}/10 · logged with percinel",
+                            caption = e.rating?.let { "${e.title} — ${formatRating(it)}/10 · logged with percinel" }
+                                ?: "${e.title} · logged with percinel",
                             chooserTitle = "Share this watch",
                         )
                     }
@@ -156,19 +157,33 @@ fun EntryScreen(
             OffscreenShareable(shareLayer) { WatchShareCard(e, shareName) }
 
             Label("Your rating", top = 28.dp)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    formatRating(e.rating),
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    " / 10",
-                    fontSize = 20.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                )
+            if (e.rating != null) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        formatRating(e.rating),
+                        fontSize = 44.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        " / 10",
+                        fontSize = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                    )
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Not rated yet",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onEdit, modifier = Modifier.padding(start = 8.dp)) {
+                        Text("Rate it", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
 
             Label("Watched", top = 24.dp)
@@ -350,7 +365,7 @@ private fun ViewingRow(v: Entry, onOpen: (Long) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            formatRating(v.rating),
+            v.rating?.let { formatRating(it) } ?: "Unrated",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,

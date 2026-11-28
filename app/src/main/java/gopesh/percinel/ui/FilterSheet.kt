@@ -53,6 +53,8 @@ fun FilterSheet(
     genres: List<Pair<String, Int>>,
     /** Films with no cached TMDB metadata, which genre filtering can't see. */
     unanalysed: Int,
+    /** Films whose latest watch has no rating yet. */
+    unrated: Int,
     resultCount: Int,
     onDismiss: () -> Unit,
 ) {
@@ -83,14 +85,24 @@ fun FilterSheet(
             // ---- Rating
             InsightLabel("Your rating", top = 20.dp)
             Text(
-                if (filter.ratingActive) "${fmtRating(filter.minRating)} – ${fmtRating(filter.maxRating)}" else "Any",
+                when {
+                    filter.unratedOnly -> "Not rated yet"
+                    filter.ratingActive -> "${fmtRating(filter.minRating)} – ${fmtRating(filter.maxRating)}"
+                    else -> "Any"
+                },
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
             RangeSlider(
                 value = filter.minRating.toFloat()..filter.maxRating.toFloat(),
                 onValueChange = { r ->
-                    onFilter(filter.copy(minRating = halfStep(r.start), maxRating = halfStep(r.endInclusive)))
+                    onFilter(
+                        filter.copy(
+                            minRating = halfStep(r.start),
+                            maxRating = halfStep(r.endInclusive),
+                            unratedOnly = false,
+                        ),
+                    )
                 },
                 valueRange = WatchFilter.MIN_RATING.toFloat()..WatchFilter.MAX_RATING.toFloat(),
                 // 1.0 → 10.0 in half steps: 19 stops, 17 between the ends.
@@ -108,6 +120,23 @@ fun FilterSheet(
                     .systemGestureExclusion()
                     .semantics { contentDescription = "Rating range" },
             )
+            if (unrated > 0 || filter.unratedOnly) {
+                // A range and "no rating" can't both hold, so picking one clears the other.
+                Chip(
+                    label = "Not rated yet",
+                    count = unrated,
+                    selected = filter.unratedOnly,
+                    onClick = {
+                        onFilter(
+                            filter.copy(
+                                unratedOnly = !filter.unratedOnly,
+                                minRating = WatchFilter.MIN_RATING,
+                                maxRating = WatchFilter.MAX_RATING,
+                            ),
+                        )
+                    },
+                )
+            }
 
             // ---- Decade
             if (decades.isNotEmpty()) {
@@ -197,6 +226,7 @@ private fun Chip(label: String, count: Int, selected: Boolean, onClick: () -> Un
 
 /** One line describing the active sheet filters, for the strip above the list. */
 fun filterSummary(f: WatchFilter): String = buildList {
+    if (f.unratedOnly) add("Not rated yet")
     if (f.ratingActive) add("Rated ${fmtRating(f.minRating)}–${fmtRating(f.maxRating)}")
     if (f.decades.isNotEmpty()) add(f.decades.sorted().joinToString(", ") { "${it}s" })
     if (f.genres.isNotEmpty()) {

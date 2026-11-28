@@ -121,7 +121,7 @@ fun ImportScreen(repo: Repo, onClose: () -> Unit) {
                             title = r.title,
                             posterPath = null,
                             year = r.year,
-                            rating = roundTo2(r.rating),
+                            rating = r.rating?.let { roundTo2(it) },
                             watchedAt = r.watchedAt,
                             notes = r.notes,
                             status = STATUS_WATCHED,
@@ -250,7 +250,15 @@ fun ImportScreen(repo: Repo, onClose: () -> Unit) {
                     }
                     if (s.parsed.unrated > 0) {
                         Text(
-                            "${s.parsed.unrated} had no rating and were left out.",
+                            "${s.parsed.unrated} have no rating — they'll come in unrated, ready to rate whenever you like.",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (s.parsed.skipped > 0) {
+                        Text(
+                            "${s.parsed.skipped} had no rating and were left out.",
                             fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),

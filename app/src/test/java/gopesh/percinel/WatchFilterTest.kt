@@ -12,7 +12,7 @@ class WatchFilterTest {
 
     private fun e(
         title: String = "Heat",
-        rating: Double = 8.0,
+        rating: Double? = 8.0,
         year: Int? = 1995,
         type: String = "movie",
         notes: String? = null,
@@ -89,5 +89,15 @@ class WatchFilterTest {
         assertEquals(0, c.activeCount)
         assertEquals("search and type survive clearing the sheet", "x", c.query)
         assertEquals("tv", c.mediaType)
+    }
+
+    @Test fun `unrated films show unless a rating range or unrated-only is asked for`() {
+        val unrated = listOf(e(rating = null))
+        assertTrue(WatchFilter().matches(unrated, null))
+        assertFalse("a range asks about ratings", WatchFilter(minRating = 1.5).matches(unrated, null))
+        assertTrue(WatchFilter(unratedOnly = true).matches(unrated, null))
+        assertFalse(WatchFilter(unratedOnly = true).matches(listOf(e(rating = 7.0)), null))
+        assertEquals(1, WatchFilter(unratedOnly = true).activeCount)
+        assertFalse(WatchFilter(unratedOnly = true).clearedOfSheet().unratedOnly)
     }
 }

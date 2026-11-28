@@ -48,7 +48,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 /** The list a stat card drills into. */
-enum class StatFilter { ALL, BY_RATING, MOVIES, SERIES, THIS_YEAR, RATED_9 }
+enum class StatFilter { ALL, BY_RATING, MOVIES, SERIES, THIS_YEAR, RATED_9, UNRATED }
 
 private fun currentYear() = Instant.now().atZone(ZoneId.systemDefault()).year
 
@@ -59,6 +59,7 @@ fun statTitle(f: StatFilter): String = when (f) {
     StatFilter.SERIES -> "Series"
     StatFilter.THIS_YEAR -> "Watched in ${currentYear()}"
     StatFilter.RATED_9 -> "Rated 9 and up"
+    StatFilter.UNRATED -> "Not rated yet"
 }
 
 /** Collapse viewings to one row per film (latest watch), so rewatches don't double-count in stats. */
@@ -77,7 +78,8 @@ fun statEntries(f: StatFilter, all: List<Entry>): List<Entry> {
         StatFilter.THIS_YEAR ->
             all.filter { Instant.ofEpochMilli(it.watchedAt).atZone(zone).year == currentYear() }
                 .sortedByDescending { it.watchedAt }
-        StatFilter.RATED_9 -> all.filter { it.rating >= 9.0 }.sortedByDescending { it.rating }
+        StatFilter.RATED_9 -> all.filter { (it.rating ?: 0.0) >= 9.0 }.sortedByDescending { it.rating }
+        StatFilter.UNRATED -> all.filter { it.rating == null }.sortedByDescending { it.watchedAt }
     }
 }
 
@@ -131,19 +133,21 @@ fun StatsScreen(
 
         val movies = list.count { it.mediaType == "movie" }
         val series = list.count { it.mediaType == "tv" }
-        val avg = list.map { it.rating }.average()
+        val rated = list.filter { it.rating != null }
+        val unrated = list.size - rated.size
+        val avg = rated.mapNotNull { it.rating }.takeIf { it.isNotEmpty() }?.average()
         val thisYear = currentYear()
         val zone = ZoneId.systemDefault()
         val thisYearCount = list.count { Instant.ofEpochMilli(it.watchedAt).atZone(zone).year == thisYear }
-        val highest = list.maxByOrNull { it.rating }
-        val lowest = list.minByOrNull { it.rating }
+        val highest = rated.maxByOrNull { it.rating!! }
+        val lowest = rated.minByOrNull { it.rating!! }
 
         Column(
             Modifier.fillMaxSize().padding(padding).then(rememberBouncy()).verticalScroll(rememberScrollState()).padding(20.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Metric("Total", list.size.toString(), Modifier.weight(1f)) { onOpenList(StatFilter.ALL) }
-                Metric("Average", String.format(Locale.US, "%.2f", avg), Modifier.weight(1f)) { onOpenList(StatFilter.BY_RATING) }
+                Metric("Average", avg?.let { String.format(Locale.US, "%.2f", it) } ?: "—", Modifier.weight(1f)) { onOpenList(StatFilter.BY_RATING) }
             }
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Metric("Movies", movies.toString(), Modifier.weight(1f)) { onOpenList(StatFilter.MOVIES) }
@@ -151,7 +155,12 @@ fun StatsScreen(
             }
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Metric("In $thisYear", thisYearCount.toString(), Modifier.weight(1f)) { onOpenList(StatFilter.THIS_YEAR) }
-                Metric("Rated 9+", list.count { it.rating >= 9.0 }.toString(), Modifier.weight(1f)) { onOpenList(StatFilter.RATED_9) }
+                Metric("Rated 9+", list.count { (it.rating ?: 0.0) >= 9.0 }.toString(), Modifier.weight(1f)) { onOpenList(StatFilter.RATED_9) }
+            }
+            if (unrated > 0) {
+                Row(Modifier.padding(top = 12.dp)) {
+                    Metric("Not rated yet", unrated.toString(), Modifier.weight(1f)) { onOpenList(StatFilter.UNRATED) }
+                }
             }
 
             highest?.let { Highlight("Highest rated", it) { onOpenEntry(it.id) } }
@@ -159,7 +168,7 @@ fun StatsScreen(
 
             // ---- Deeper insights -------------------------------------------------
             Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NavCard("Your film year", "A shareable recap", Modifier.weight(1f), onFilmYear)
+                NavCard("Your film year", "Your year, card by card", Modifier.weight(1f), onFilmYear)
                 NavCard("Poster wall", "Everything at once", Modifier.weight(1f), onPosterWall)
             }
 

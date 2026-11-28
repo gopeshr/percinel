@@ -24,7 +24,7 @@ object Import {
         val title: String,
         val year: Int?,
         val mediaType: String, // "movie" | "tv"
-        val rating: Double, // 1..10
+        val rating: Double?, // 1..10, null = watched but not rated
         val watchedAt: Long,
         val notes: String?,
         val season: Int?,
@@ -33,8 +33,10 @@ object Import {
     data class Parsed(
         val source: String, // "Letterboxd" | "IMDb" | "a percinel export"
         val rows: List<Row>,
-        val unrated: Int, // rows skipped because they carry no rating
-    )
+        val skipped: Int, // rows left out because, without a rating, they aren't evidence of a watch
+    ) {
+        val unrated: Int get() = rows.count { it.rating == null }
+    }
 
     /** Detects the format and parses. Returns null when the file isn't one we understand. */
     fun parse(bytes: ByteArray): Parsed? {
@@ -96,26 +98,30 @@ object Import {
         val iYear = col("year")
         val iRating = col("rating")
         // diary.csv has the day you watched; ratings.csv only has the day you rated.
-        val iDate = col("watched date").takeIf { it >= 0 } ?: col("date")
+        val iWatched = col("watched date")
+        val iDate = iWatched.takeIf { it >= 0 } ?: col("date")
         if (iName < 0) return Parsed("Letterboxd", emptyList(), 0)
+        // Only a diary row means "I watched this"; watchlist.csv / watched.csv rows without a
+        // rating could be anything, so those still need a rating to count.
+        val isDiary = iWatched >= 0
 
-        var unrated = 0
+        var skipped = 0
         val rows = data.mapNotNull { r ->
             val title = r.getOrNull(iName)?.trim().orEmpty()
             if (title.isEmpty()) return@mapNotNull null
-            val stars = r.getOrNull(iRating)?.trim()?.toDoubleOrNull()
-            if (stars == null || stars <= 0.0) { unrated++; return@mapNotNull null }
+            val stars = r.getOrNull(iRating)?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 }
+            if (stars == null && !isDiary) { skipped++; return@mapNotNull null }
             Row(
                 title = title,
                 year = r.getOrNull(iYear)?.trim()?.toIntOrNull(),
                 mediaType = "movie", // Letterboxd tracks films only
-                rating = (stars * 2).coerceIn(1.0, 10.0),
+                rating = stars?.let { (it * 2).coerceIn(1.0, 10.0) },
                 watchedAt = parseIsoDay(r.getOrNull(iDate)) ?: System.currentTimeMillis(),
                 notes = null,
                 season = null,
             )
         }
-        return Parsed("Letterboxd", rows, unrated)
+        return Parsed("Letterboxd", rows, skipped)
     }
 
     // ---------------------------------------------------------------- IMDb
@@ -129,12 +135,13 @@ object Import {
         val iType = col("title type")
         if (iTitle < 0) return Parsed("IMDb", emptyList(), 0)
 
-        var unrated = 0
+        // An unrated row may come from an IMDb watchlist export (same columns), so it's left out.
+        var skipped = 0
         val rows = data.mapNotNull { r ->
             val title = r.getOrNull(iTitle)?.trim().orEmpty()
             if (title.isEmpty()) return@mapNotNull null
             val rating = r.getOrNull(iRating)?.trim()?.toDoubleOrNull()
-            if (rating == null || rating <= 0.0) { unrated++; return@mapNotNull null }
+            if (rating == null || rating <= 0.0) { skipped++; return@mapNotNull null }
             val type = r.getOrNull(iType)?.trim()?.lowercase().orEmpty()
             Row(
                 title = title,
@@ -146,7 +153,7 @@ object Import {
                 season = null,
             )
         }
-        return Parsed("IMDb", rows, unrated)
+        return Parsed("IMDb", rows, skipped)
     }
 
     /** "2024-03-12" → epoch millis at local noon (noon avoids timezone edge flips). */
@@ -215,23 +222,22 @@ object Import {
         val iNotes = col("notes")
         if (iTitle < 0 || iRating < 0) return null
 
-        var unrated = 0
+        // Our own export only ever contains watches, so a blank rating is an unrated watch.
         val rows = table.drop(1).mapNotNull { r ->
             val title = r[iTitle]?.trim().orEmpty()
             if (title.isEmpty()) return@mapNotNull null
-            val rating = r[iRating]?.trim()?.toDoubleOrNull()
-            if (rating == null || rating <= 0.0) { unrated++; return@mapNotNull null }
+            val rating = r[iRating]?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 }
             Row(
                 title = title,
                 year = r[iYear]?.trim()?.toDoubleOrNull()?.toInt(),
                 mediaType = if (r[iType]?.trim().equals("Series", ignoreCase = true)) "tv" else "movie",
-                rating = rating.coerceIn(1.0, 10.0),
+                rating = rating?.coerceIn(1.0, 10.0),
                 watchedAt = parseExportDate(r[iWatched]) ?: System.currentTimeMillis(),
                 notes = r[iNotes]?.trim()?.ifBlank { null },
                 season = r[iSeason]?.trim()?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 },
             )
         }
-        return Parsed("a percinel export", rows, unrated)
+        return Parsed("a percinel export", rows, 0)
     }
 
     /** Matches Export's "d MMM yyyy, h:mm a"; tries the device locale then English. */

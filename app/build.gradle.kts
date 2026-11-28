@@ -25,8 +25,8 @@ android {
         applicationId = "gopesh.percinel"
         minSdk = 26
         targetSdk = 34
-        versionCode = 59
-        versionName = "1.43"
+        versionCode = 60
+        versionName = "1.44"
         buildConfigField("String", "TMDB_TOKEN", "\"$tmdbToken\"")
     }
 

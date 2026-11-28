@@ -71,24 +71,27 @@ fun WatchShareCard(entry: Entry, name: String) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
-                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            formatRating(entry.rating),
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            " / 10",
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 5.dp),
-                        )
+                    entry.rating?.let { rating ->
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                formatRating(rating),
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                " / 10",
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 5.dp),
+                            )
+                        }
                     }
                     Text(
                         formatListDate(entry.watchedAt),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = if (entry.rating == null) 8.dp else 0.dp),
                     )
                 }
             }

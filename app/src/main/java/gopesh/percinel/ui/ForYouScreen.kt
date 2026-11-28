@@ -72,7 +72,7 @@ fun ForYouScreen(repo: Repo, onMenu: () -> Unit) {
                         title = item.title,
                         posterPath = item.posterPath,
                         year = item.year,
-                        rating = 0.0,
+                        rating = null,
                         watchedAt = System.currentTimeMillis(),
                         notes = null,
                         status = STATUS_WATCHLIST,

@@ -15,14 +15,19 @@ data class WatchFilter(
     val maxRating: Double = MAX_RATING,
     val decades: Set<Int> = emptySet(),
     val genres: Set<String> = emptySet(),
+    /** Only films whose latest watch has no rating yet — the "rate later" pile. */
+    val unratedOnly: Boolean = false,
 ) {
     val ratingActive: Boolean get() = minRating > MIN_RATING || maxRating < MAX_RATING
 
     /** Filters set in the sheet — excludes the always-visible search box and type chips. */
     val activeCount: Int
-        get() = (if (ratingActive) 1 else 0) + (if (decades.isNotEmpty()) 1 else 0) + (if (genres.isNotEmpty()) 1 else 0)
+        get() = (if (ratingActive || unratedOnly) 1 else 0) + (if (decades.isNotEmpty()) 1 else 0) +
+            (if (genres.isNotEmpty()) 1 else 0)
 
-    fun clearedOfSheet() = copy(minRating = MIN_RATING, maxRating = MAX_RATING, decades = emptySet(), genres = emptySet())
+    fun clearedOfSheet() = copy(
+        minRating = MIN_RATING, maxRating = MAX_RATING, decades = emptySet(), genres = emptySet(), unratedOnly = false,
+    )
 
     /**
      * [viewings] are one film's watches, newest first. [meta] is that film's cached TMDB facts,
@@ -35,8 +40,12 @@ data class WatchFilter(
 
         // Compare at the precision ratings are stored and shown (two decimals) so a 7.995 bound
         // can't exclude a 8.00 the user can see.
-        val r = Math.round(latest.rating * 100) / 100.0
-        if (r < minRating - 1e-9 || r > maxRating + 1e-9) return false
+        if (unratedOnly && latest.rating != null) return false
+        if (ratingActive) {
+            // A range asks about ratings, so a film without one can't satisfy it.
+            val r = Math.round((latest.rating ?: return false) * 100) / 100.0
+            if (r < minRating - 1e-9 || r > maxRating + 1e-9) return false
+        }
 
         if (decades.isNotEmpty()) {
             val year = latest.year ?: return false

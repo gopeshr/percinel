@@ -153,8 +153,6 @@ fun AddScreen(onCancel: () -> Unit, onSave: (Entry) -> Unit, watchlist: Boolean 
                     onNotes = { notes = it },
                     onSave = {
                         if (mTitle.isBlank()) return@ManualForm
-                        val r = rating
-                        if (!watchlist && r == null) return@ManualForm
                         onSave(
                             Entry(
                                 id = 0,
@@ -163,10 +161,9 @@ fun AddScreen(onCancel: () -> Unit, onSave: (Entry) -> Unit, watchlist: Boolean 
                                 title = mTitle.trim(),
                                 posterPath = null,
                                 year = mYear.toIntOrNull(),
-                                // Watchlist items aren't watched yet — no rating/notes; a
-                                // sentinel 0.0 rating keeps the non-null column happy until
-                                // "Mark watched" captures the real one.
-                                rating = if (watchlist) 0.0 else r!!,
+                                // Watchlist items aren't watched yet — no rating/notes until
+                                // "Mark watched" captures them.
+                                rating = if (watchlist) null else rating,
                                 watchedAt = watchedAt,
                                 notes = if (watchlist) null else notes.trim().ifBlank { null },
                                 status = if (watchlist) STATUS_WATCHLIST else STATUS_WATCHED,
@@ -193,7 +190,7 @@ fun AddScreen(onCancel: () -> Unit, onSave: (Entry) -> Unit, watchlist: Boolean 
                                     title = r.title,
                                     posterPath = r.posterPath,
                                     year = r.year,
-                                    rating = 0.0,
+                                    rating = null,
                                     watchedAt = System.currentTimeMillis(),
                                     notes = null,
                                     status = STATUS_WATCHLIST,
@@ -222,7 +219,6 @@ fun AddScreen(onCancel: () -> Unit, onSave: (Entry) -> Unit, watchlist: Boolean 
                     season = season,
                     onSeason = { season = it },
                     onSave = {
-                        val r = rating ?: return@EntryForm
                         val s = selected!!
                         onSave(
                             Entry(
@@ -232,7 +228,7 @@ fun AddScreen(onCancel: () -> Unit, onSave: (Entry) -> Unit, watchlist: Boolean 
                                 title = s.title,
                                 posterPath = s.posterPath,
                                 year = s.year,
-                                rating = r,
+                                rating = rating,
                                 watchedAt = watchedAt,
                                 notes = notes.trim().ifBlank { null },
                                 season = if (s.mediaType == "tv") season else null,
@@ -392,8 +388,9 @@ fun EntryForm(
             )
         }
 
-        SectionLabel("Your rating")
-        RatingField(initial = rating, onChange = onRating)
+        SectionLabel("Your rating", top = 24.dp)
+        var ratingOk by remember { mutableStateOf(true) }
+        RatingField(initial = rating) { r, ok -> ratingOk = ok; onRating(r) }
 
         SectionLabel("Watched on", top = 24.dp)
         DateTimeRow(millis = watchedAt, onChange = onWatchedAt)
@@ -418,7 +415,7 @@ fun EntryForm(
 
         Button(
             onClick = onSave,
-            enabled = rating != null,
+            enabled = ratingOk,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -492,10 +489,11 @@ private fun ManualForm(
             modifier = Modifier.width(140.dp),
         )
 
+        var ratingOk by remember { mutableStateOf(true) }
         // Rating / watched-on / notes only apply once it's actually watched.
         if (!watchlist) {
             SectionLabel("Your rating", top = 24.dp)
-            RatingField(initial = rating, onChange = onRating)
+            RatingField(initial = rating) { r, ok -> ratingOk = ok; onRating(r) }
 
             SectionLabel("Watched on", top = 24.dp)
             DateTimeRow(millis = watchedAt, onChange = onWatchedAt)
@@ -517,7 +515,7 @@ private fun ManualForm(
 
         Button(
             onClick = onSave,
-            enabled = title.isNotBlank() && (watchlist || rating != null),
+            enabled = title.isNotBlank() && (watchlist || ratingOk),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,

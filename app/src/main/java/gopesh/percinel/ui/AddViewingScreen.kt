@@ -94,7 +94,6 @@ fun AddViewingScreen(repo: Repo, id: Long, onDone: () -> Unit) {
                 season = season,
                 onSeason = { season = it },
                 onSave = {
-                    val r = rating ?: return@EntryForm
                     scope.launch {
                         withContext(Dispatchers.IO) {
                             repo.insert(
@@ -105,7 +104,7 @@ fun AddViewingScreen(repo: Repo, id: Long, onDone: () -> Unit) {
                                     title = f.title,
                                     posterPath = f.posterPath,
                                     year = f.year,
-                                    rating = r,
+                                    rating = rating,
                                     watchedAt = watchedAt,
                                     notes = notes.trim().ifBlank { null },
                                     status = STATUS_WATCHED,
